@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: socratic-debugger-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT --workers 1 --no-access-log
+    healthCheckPath: /ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: APP_ENV
+        value: production
+      - key: AUTH_ALLOW_LEGACY
+        value: "false"
+      - key: ENABLE_PRACTICE_API
+        value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: OIDC_ISSUER
+        sync: false
+      - key: OIDC_CLIENT_ID
+        sync: false
+      - key: OIDC_CLIENT_SECRET
+        sync: false
+      - key: OIDC_REDIRECT_URI
+        sync: false
+      - key: AUTH_EXTENSION_REDIRECT_URI
+        sync: false
+      - key: LLM_PRIMARY_PROVIDER
+        sync: false
+      - key: LLM_PRIMARY_API_KEY
+        sync: false
+      - key: LLM_PRIMARY_MODEL
+        sync: false

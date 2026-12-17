@@ -1,6 +1,7 @@
 import os
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
+from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
 
 from database.db import Base, engine, ensure_columns
@@ -24,8 +25,8 @@ app.add_middleware(
 
 @app.on_event("startup")
 def on_startup():
-    # SQLite convenience: create tables if they don't exist. Replace with
-    # Alembic migrations before this ever touches Postgres/production.
+    # Single-process initial deployment. Additive compatibility upgrades only;
+    # use versioned migrations before destructive or multi-instance changes.
     Base.metadata.create_all(bind=engine)
     ensure_columns()  # adds new columns to an existing database file
 
@@ -44,3 +45,13 @@ app.include_router(accounts.router)
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/ready")
+def ready():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception:
+        raise HTTPException(503, "Database is not ready.") from None
+    return {"status": "ready"}

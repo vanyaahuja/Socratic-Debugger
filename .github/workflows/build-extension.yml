@@ -1,0 +1,37 @@
+name: Build installable extension
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: Public HTTPS backend origin (no keys, query or path)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --ignore-scripts
+        working-directory: frontend
+      - run: npm test
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ inputs.api_url }}
+          VITE_EXTENSION_PUBLIC_KEY: ${{ vars.EXTENSION_PUBLIC_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: socratic-debugger-extension
+          path: frontend/dist/
+          if-no-files-found: error
