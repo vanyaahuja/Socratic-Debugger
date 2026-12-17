@@ -59,6 +59,7 @@ def tutor(**over):
 
 @pytest.fixture(autouse=True)
 def fresh(monkeypatch):
+    monkeypatch.setenv("AUTH_ALLOW_LEGACY", "true")
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     ensure_columns()

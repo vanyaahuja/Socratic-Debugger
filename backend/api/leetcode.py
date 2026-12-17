@@ -2,9 +2,9 @@
 Chrome-extension API (/ext/*).
 
 Kept separate from the original dev routes on purpose: every route here
-requires an X-Profile-Token header, validates ownership, and is rate limited.
-The extension generates a random token on first run; only its sha256 is stored,
-so there is no account system and nothing to leak but a local profile.
+requires a verified account session, validates ownership, and is rate limited.
+Legacy profile tokens are accepted only with an explicit local-development flag.
+Account sessions are stored as hashes and can be revoked independently.
 
 Per-turn flow (analyze / reply): claim the session (-> ANALYZING) -> build a
 minimal prompt -> tutor_service (never raises, falls back deterministically)
@@ -12,6 +12,7 @@ minimal prompt -> tutor_service (never raises, falls back deterministically)
 the session state. Code is never executed here.
 """
 
+import os
 import hashlib
 import re
 import time
@@ -66,7 +67,14 @@ def rate_limit(user_id: int, bucket: str, max_calls: int, window_s: int = 60) ->
 
 
 # ---- auth ----
-def current_user(x_profile_token: str | None = Header(default=None), db: DBSession = Depends(get_db)) -> User:
+def current_user(x_profile_token: str | None = Header(default=None), authorization: str | None = Header(default=None), db: DBSession = Depends(get_db)) -> User:
+    from services.account_auth import session_user
+    if authorization:
+        user = session_user(db, authorization)
+        rate_limit(user.id, "general", GENERAL_PER_MINUTE)
+        return user
+    if os.getenv("AUTH_ALLOW_LEGACY", "false").lower() != "true":
+        raise HTTPException(401, "Sign in to your account.")
     if not x_profile_token or not TOKEN_RE.match(x_profile_token):
         raise HTTPException(status_code=401, detail="Missing or invalid profile token.")
     digest = hashlib.sha256(x_profile_token.encode()).hexdigest()

@@ -49,6 +49,8 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     # sha256 of the extension's random profile token (never the token itself).
     token_hash = Column(String(64), nullable=True)
+    auth_identity = Column(String(64), nullable=True, unique=True)
+    email = Column(String(320), nullable=True)
 
     __table_args__ = (Index("ix_users_token_hash", "token_hash", unique=True),)
 
@@ -255,3 +257,22 @@ class MistakeObservation(Base):
         UniqueConstraint("user_id", "fingerprint", name="uq_mistake_user_fingerprint"),
         Index("ix_mistakes_user_category", "user_id", "category"),
     )
+
+
+class AccountSession(Base):
+    __tablename__ = "account_sessions"
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+    user = relationship("User")
+
+
+class LoginAttempt(Base):
+    __tablename__ = "login_attempts"
+    state_hash = Column(String(64), primary_key=True)
+    nonce = Column(String(128), nullable=False)
+    oidc_verifier = Column(String(128), nullable=False)
+    extension_challenge = Column(String(128), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    ticket_hash = Column(String(64), nullable=True, unique=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=True)

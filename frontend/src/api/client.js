@@ -47,33 +47,38 @@ export const api = {
 
 
 // ---------------------------------------------------------------------------
-// Chrome-extension API (/ext/*). The profile token is a random string created
-// on first use and kept in chrome.storage.local; the backend stores only its
-// hash. The base URL defaults to the local backend and can be changed by
-// setting `apiBase` in chrome.storage.local (it must also be allowed in the
-// manifest's host_permissions).
+// Chrome-extension API (/ext/*). Each request uses the signed-in account's
+// opaque session token. Legacy profile tokens are used only by explicit import.
+// apiBase can override VITE_API_URL; the backend must be permitted in manifest.
 // ---------------------------------------------------------------------------
-async function extConfig() {
-  const stored = await chrome.storage.local.get(['profileToken', 'apiBase'])
-  let token = stored.profileToken
-  if (!token) {
-    token = crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, '')
-    await chrome.storage.local.set({ profileToken: token })
-  }
-  return { base: stored.apiBase || 'http://localhost:8000', token }
+export async function extConfig() {
+  const stored = await chrome.storage.local.get(['apiBase', 'accountSession'])
+  const base = (stored.apiBase || import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
+  const url = new URL(base)
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) throw new Error('Backend requires HTTPS outside local development.')
+  if (url.username || url.password || url.search || url.hash) throw new Error('Invalid backend URL.')
+  return { base, token: stored.accountSession?.token }
 }
 
 async function extRequest(path, { method = 'GET', body } = {}) {
   const { base, token } = await extConfig()
+  if (!token) throw new Error("Sign in to your account.")
   let res
   try {
     res = await fetch(`${base}/ext${path}`, {
       method,
-      headers: { 'Content-Type': 'application/json', 'X-Profile-Token': token },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
     throw new Error(`Can't reach the Socratic Debugger backend at ${base}. Is it running?`)
+  }
+  if (res.status === 401) {
+    const stored = await chrome.storage.local.get('accountSession')
+    if (stored.accountSession?.token === token) {
+      await chrome.storage.local.remove('accountSession')
+      window.dispatchEvent(new Event('socratic-account-changed'))
+    }
   }
   if (!res.ok) {
     let detail = `${res.status}`

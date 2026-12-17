@@ -66,7 +66,7 @@ _ADDED_COLUMNS = {
         ("used_fallback", "BOOLEAN NOT NULL DEFAULT 0"),
         ("fallback_reason", "VARCHAR(32)"),
     ],
-    "users": [("token_hash", "VARCHAR(64)")],
+    "users": [("token_hash", "VARCHAR(64)"), ("auth_identity", "VARCHAR(64)"), ("email", "VARCHAR(320)")],
     "problems": [
         ("source", "VARCHAR(20) NOT NULL DEFAULT 'local'"),
         ("external_slug", "VARCHAR(200)"),
@@ -86,6 +86,7 @@ _ADDED_COLUMNS = {
     ],
 }
 _ADDED_INDEXES = [
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_auth_identity ON users (auth_identity)",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_token_hash ON users (token_hash)",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_problems_source_slug ON problems (source, external_slug)",
 ]
