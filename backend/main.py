@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from database.db import Base, engine, ensure_columns
 import models  # noqa: F401 -- import so Base.metadata knows about all tables
-from api import problems, sessions, attempts, tutor, users, leetcode, journal
+from api import problems, sessions, attempts, tutor, users, leetcode, journal, accounts
 
 app = FastAPI(title="Socratic Debugger")
 
@@ -30,13 +30,15 @@ def on_startup():
     ensure_columns()  # adds new columns to an existing database file
 
 
-app.include_router(problems.router)
-app.include_router(sessions.router)
-app.include_router(attempts.router)
-app.include_router(tutor.router)
-app.include_router(users.router)
+if os.getenv("ENABLE_PRACTICE_API", "false").lower() == "true":
+    app.include_router(problems.router)
+    app.include_router(sessions.router)
+    app.include_router(attempts.router)
+    app.include_router(tutor.router)
+    app.include_router(users.router)
 app.include_router(leetcode.router)
 app.include_router(journal.router)
+app.include_router(accounts.router)
 
 
 @app.get("/health")
