@@ -1,39 +1,24 @@
-"""
-Database engine + session factory.
-
-Migration note: the only line that's SQLite-specific is DATABASE_URL and the
-`connect_args` below (SQLite needs check_same_thread=False for FastAPI's
-threaded request handling; Postgres doesn't). When you migrate, swap
-DATABASE_URL to a postgres:// URL, drop connect_args, and nothing else in
-the app needs to change -- every other file imports SessionLocal/Base from
-here, never sqlite3 directly.
-
-SQLite-specific behavior worth knowing about now (so it doesn't surprise you
-later): foreign keys are NOT enforced by default in SQLite unless you turn
-them on per-connection (done below via the event listener). Postgres
-enforces them always. Without this, you could silently insert an Attempt
-with a bogus session_id.
-"""
+"""SQLAlchemy sessions for local SQLite and hosted PostgreSQL."""
 
 import os
 
 from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import sessionmaker, declarative_base
+from dotenv import load_dotenv
+from database.config import database_url, engine_options
 
-# Overridable so tests can use a throwaway database.
-DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./socratic_debugger.db")
+load_dotenv()
 
-engine = create_engine(
-    DATABASE_URL,
-    connect_args={"check_same_thread": False},
-)
+DATABASE_URL = database_url(os.environ.get("DATABASE_URL"),
+                            production=os.getenv("APP_ENV") == "production")
+engine = create_engine(DATABASE_URL, **engine_options(DATABASE_URL))
 
-
-@event.listens_for(engine, "connect")
-def _enable_sqlite_foreign_keys(dbapi_connection, connection_record):
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.close()
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine, "connect")
+    def _enable_sqlite_foreign_keys(dbapi_connection, connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
 
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
@@ -102,6 +87,8 @@ def ensure_columns() -> None:
             existing = {c["name"] for c in insp.get_columns(table)}
             for name, ddl in columns:
                 if name not in existing:
-                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+                    postgres_ddl = ddl.replace("DATETIME", "TIMESTAMP WITHOUT TIME ZONE").replace("BOOLEAN NOT NULL DEFAULT 0", "BOOLEAN NOT NULL DEFAULT FALSE")
+                    effective_ddl = postgres_ddl if engine.dialect.name == "postgresql" else ddl
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {effective_ddl}"))
         for stmt in _ADDED_INDEXES:
             conn.execute(text(stmt))
